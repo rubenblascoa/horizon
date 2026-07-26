@@ -1,0 +1,12 @@
+name: Integration Request
+description: Request a new integration
+title: "[Integration]: "
+labels: ["integration"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Which service/tool would you like integrated?
+    validations:
+      required: true

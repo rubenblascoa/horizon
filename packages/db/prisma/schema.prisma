@@ -1,0 +1,679 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearchPostgres"]
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  ORG_ADMIN
+}
+
+enum OrgRole {
+  MEMBER
+  ADMIN
+  OWNER
+}
+
+enum IntegrationProvider {
+  APPLE_HEALTH
+  GOOGLE_HEALTH
+  GARMIN
+  FITBIT
+  WHOOP
+  OURA
+  STRAVA
+  POLAR_FLOW
+  GOOGLE_CALENDAR
+  OUTLOOK_CALENDAR
+  APPLE_CALENDAR
+  NOTION
+  SLACK
+  MICROSOFT_TEAMS
+  RESCUETIME
+}
+
+enum IntegrationStatus {
+  ACTIVE
+  INACTIVE
+  ERROR
+  PENDING
+  REVOKED
+}
+
+enum SyncStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  PARTIAL
+}
+
+enum MetricType {
+  SLEEP_DURATION
+  SLEEP_QUALITY
+  SLEEP_STAGES
+  HRV
+  RESTING_HR
+  ACTIVE_CALORIES
+  STEPS
+  ACTIVE_MINUTES
+  RECOVERY_SCORE
+  READINESS_SCORE
+  STRESS_LEVEL
+  MOOD_SCORE
+  ENERGY_LEVEL
+  FOCUS_SCORE
+  PRODUCTIVITY_SCORE
+  WORKLOAD_SCORE
+  SCREEN_TIME
+  WORKOUT_DURATION
+  WORKOUT_INTENSITY
+}
+
+enum PredictionHorizon {
+  SEVEN_DAYS
+  FOURTEEN_DAYS
+  THIRTY_DAYS
+}
+
+enum RiskLevel {
+  VERY_LOW
+  LOW
+  MODERATE
+  HIGH
+  VERY_HIGH
+}
+
+enum NotificationType {
+  BURNOUT_ALERT
+  LOW_ENERGY_WARNING
+  PREDICTION_READY
+  INSIGHT_READY
+  SYNC_COMPLETE
+  SYNC_ERROR
+  WEEKLY_SUMMARY
+  STREAK_MILESTONE
+  GOAL_ACHIEVED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  PUSH
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  ABANDONED
+}
+
+enum GoalCategory {
+  SLEEP
+  ACTIVITY
+  RECOVERY
+  STRESS
+  MOOD
+  PRODUCTIVITY
+  WORKLOAD
+}
+
+enum AuditAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  EXPORT
+  IMPORT
+  API_KEY_CREATED
+  API_KEY_REVOKED
+  INTEGRATION_CONNECTED
+  INTEGRATION_DISCONNECTED
+  DATA_DELETED
+}
+
+enum ExportFormat {
+  JSON
+  CSV
+}
+
+enum ExportStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+  EXPIRED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum InsightCategory {
+  SLEEP
+  ACTIVITY
+  RECOVERY
+  STRESS
+  PRODUCTIVITY
+  PATTERN
+  ANOMALY
+  ACHIEVEMENT
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  emailVerified      Boolean   @default(false)
+  name               String?
+  image              String?
+  role               UserRole  @default(USER)
+  timezone           String    @default("UTC")
+  language           String    @default("en")
+  bio                String?
+  website            String?
+  twoFactorEnabled   Boolean   @default(false)
+  consentGivenAt     DateTime?
+  marketingConsent   Boolean   @default(false)
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  sessions           Session[]
+  oauthAccounts      OAuthAccount[]
+  profile            UserProfile?
+  healthSnapshots    HealthSnapshot[]
+  integrations       Integration[]
+  predictions        Prediction[]
+  insights           Insight[]
+  recommendations    Recommendation[]
+  chatSessions       AIChatSession[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  goals              Goal[]
+  apiKeys            ApiKey[]
+  dataExportRequests DataExportRequest[]
+  orgMemberships     OrgMembership[]
+  twoFactor          TwoFactor?
+
+  @@map("users")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  expiresAt    DateTime
+  token        String   @unique
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model OAuthAccount {
+  id                    String   @id @default(cuid())
+  userId                String
+  provider              String
+  providerAccountId     String
+  accessToken           String?
+  refreshToken          String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  idToken               String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+model TwoFactor {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  secret      String
+  backupCodes String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_factors")
+}
+
+model UserProfile {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  avatarUrl               String?
+  bio                     String?
+  website                 String?
+  dateOfBirth             DateTime?
+  height                  Float?
+  weight                  Float?
+  activityLevel           String?
+  chronotype              String   @default("NEUTRAL")
+  stressBaseline          Float?
+  energyBaseline          Float?
+  sleepTarget             Float    @default(8.0)
+  stepTarget              Int      @default(10000)
+  workStartTime           String   @default("09:00")
+  workEndTime             String   @default("18:00")
+  vacationDays            Int?
+  notificationPreferences Json     @default("{}")
+  privacySettings         Json     @default("{}")
+  onboardingCompleted     Boolean  @default(false)
+  onboardingStep          Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model HealthSnapshot {
+  id         String     @id @default(cuid())
+  userId     String
+  metricType MetricType
+  value      Float
+  unit       String
+  source     String
+  metadata   Json?
+  confidence Float?
+  recordedAt DateTime
+  createdAt  DateTime   @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, metricType, recordedAt])
+  @@index([userId, recordedAt])
+  @@index([recordedAt])
+  @@map("health_snapshots")
+}
+
+model DailyDigest {
+  id                  String   @id @default(cuid())
+  userId              String
+  date                DateTime
+  sleepDuration       Float?
+  sleepQuality        Float?
+  hrv                 Float?
+  restingHr           Float?
+  steps               Int?
+  activeCalories      Float?
+  activeMinutes       Int?
+  recoveryScore       Float?
+  readinessScore      Float?
+  stressLevel         Float?
+  moodScore           Float?
+  energyLevel         Float?
+  focusScore          Float?
+  productivityScore   Float?
+  workloadScore       Float?
+  screenTime          Float?
+  workoutDuration     Float?
+  computedBurnoutRisk Float?
+  computedEnergyTrend String?
+  dataCompleteness    Float    @default(0.0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId, date])
+  @@map("daily_digests")
+}
+
+model Integration {
+  id             String              @id @default(cuid())
+  userId         String
+  provider       IntegrationProvider
+  status         IntegrationStatus
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  scopes         String[]            @default([])
+  metadata       Json?
+  lastSyncAt     DateTime?
+  nextSyncAt     DateTime?
+  errorMessage   String?
+  errorCount     Int                 @default(0)
+  isEnabled      Boolean             @default(true)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  syncLogs       IntegrationSyncLog[]
+
+  @@unique([userId, provider])
+  @@index([userId])
+  @@index([status])
+  @@index([nextSyncAt])
+  @@map("integrations")
+}
+
+model IntegrationSyncLog {
+  id               String      @id @default(cuid())
+  integrationId    String
+  status           SyncStatus
+  startedAt        DateTime
+  completedAt      DateTime?
+  recordsProcessed Int         @default(0)
+  recordsFailed    Int         @default(0)
+  errorMessage     String?
+  metadata         Json?
+  createdAt        DateTime    @default(now())
+
+  integration      Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+
+  @@index([integrationId, startedAt])
+  @@map("integration_sync_logs")
+}
+
+model Prediction {
+  id               String            @id @default(cuid())
+  userId           String
+  horizon          PredictionHorizon
+  periodStart      DateTime
+  periodEnd        DateTime
+  burnoutRiskScore Float
+  burnoutRiskLevel RiskLevel
+  energyForecast   Float[]
+  confidenceScore  Float
+  primaryFactors   String[]
+  explanation      String
+  modelVersion     String
+  isRead           Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, horizon, periodStart])
+  @@index([userId, createdAt])
+  @@map("predictions")
+}
+
+model Insight {
+  id               String          @id @default(cuid())
+  userId           String
+  category         InsightCategory
+  title            String
+  summary          String
+  detail           String
+  supportingData   Json?
+  relatedMetrics   MetricType[]
+  confidenceScore  Float
+  isRead           Boolean         @default(false)
+  isPinned         Boolean         @default(false)
+  expiresAt        DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, category, createdAt])
+  @@map("insights")
+}
+
+model Recommendation {
+  id              String       @id @default(cuid())
+  userId          String
+  title           String
+  description     String
+  reasoning       String
+  priority        Int
+  category        GoalCategory
+  estimatedImpact Float
+  isDismissed     Boolean      @default(false)
+  isCompleted     Boolean      @default(false)
+  completedAt     DateTime?
+  expiresAt       DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isDismissed, priority])
+  @@map("recommendations")
+}
+
+model AIChatSession {
+  id         String          @id @default(cuid())
+  userId     String
+  title      String?
+  isArchived Boolean         @default(false)
+  metadata   Json?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages   AIChatMessage[]
+
+  @@index([userId, createdAt])
+  @@map("ai_chat_sessions")
+}
+
+model AIChatMessage {
+  id          String        @id @default(cuid())
+  sessionId   String
+  role        MessageRole
+  content     String
+  reasoning   String?
+  toolCalls   Json?
+  metadata    Json?
+  tokensUsed  Int?
+  createdAt   DateTime      @default(now())
+
+  session     AIChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("ai_chat_messages")
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  type      NotificationType
+  channel   NotificationChannel
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean             @default(false)
+  readAt    DateTime?
+  sentAt    DateTime?
+  failedAt  DateTime?
+  createdAt DateTime            @default(now())
+
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model Goal {
+  id           String         @id @default(cuid())
+  userId       String
+  category     GoalCategory
+  title        String
+  description  String?
+  targetValue  Float
+  currentValue Float          @default(0.0)
+  unit         String
+  status       GoalStatus     @default(ACTIVE)
+  startDate    DateTime
+  endDate      DateTime?
+  completedAt  DateTime?
+  streakDays   Int            @default(0)
+  bestStreak   Int            @default(0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  progress     GoalProgress[]
+
+  @@index([userId, status])
+  @@map("goals")
+}
+
+model GoalProgress {
+  id         String   @id @default(cuid())
+  goalId     String
+  value      Float
+  note       String?
+  recordedAt DateTime
+  createdAt  DateTime @default(now())
+
+  goal       Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, recordedAt])
+  @@map("goal_progress")
+}
+
+model Organization {
+  id          String          @id @default(cuid())
+  name        String
+  slug        String          @unique
+  description String?
+  logoUrl     String?
+  website     String?
+  planType    String          @default("free")
+  maxMembers  Int             @default(10)
+  settings    Json            @default("{}")
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  memberships OrgMembership[]
+  metrics     OrgAggregateMetric[]
+
+  @@index([slug])
+  @@map("organizations")
+}
+
+model OrgMembership {
+  id        String       @id @default(cuid())
+  userId    String
+  orgId     String
+  role      OrgRole      @default(MEMBER)
+  joinedAt  DateTime     @default(now())
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+  @@index([userId])
+  @@map("org_memberships")
+}
+
+model OrgAggregateMetric {
+  id               String       @id @default(cuid())
+  orgId            String
+  metricName       String
+  periodStart      DateTime
+  periodEnd        DateTime
+  participantCount Int
+  avgValue         Float
+  medianValue      Float?
+  p25Value         Float?
+  p75Value         Float?
+  stdDev           Float?
+  metadata         Json?
+  createdAt        DateTime     @default(now())
+
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, metricName, periodStart])
+  @@index([orgId, periodStart])
+  @@map("org_aggregate_metrics")
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  keyHash    String    @unique
+  keyPrefix  String
+  scopes     String[]  @default([])
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([keyHash])
+  @@map("api_keys")
+}
+
+model AuditLog {
+  id         String      @id @default(cuid())
+  userId     String?
+  sessionId  String?
+  action     AuditAction
+  resource   String
+  resourceId String?
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime    @default(now())
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model DataExportRequest {
+  id            String       @id @default(cuid())
+  userId        String
+  format        ExportFormat
+  status        ExportStatus @default(PENDING)
+  fileUrl       String?
+  fileSizeBytes Int?
+  requestedAt   DateTime     @default(now())
+  processedAt   DateTime?
+  expiresAt     DateTime?
+  errorMessage  String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("data_export_requests")
+}
